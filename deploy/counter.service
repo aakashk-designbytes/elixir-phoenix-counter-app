@@ -1,0 +1,20 @@
+[Unit]
+Description=Counter Phoenix application
+After=network.target
+
+[Service]
+Type=exec
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/counter
+EnvironmentFile=/etc/counter.env
+Environment=LANG=en_US.UTF-8
+Environment=RELEASE_TMP=/opt/counter/tmp
+ExecStart=/opt/counter/bin/server
+# The BEAM shuts down gracefully on SIGTERM (systemd's default stop signal)
+Restart=always
+RestartSec=5
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
