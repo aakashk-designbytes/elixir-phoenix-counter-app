@@ -69,12 +69,21 @@ The project requires Elixir `~> 1.17`. To match your local versions (Elixir 1.20
 ## 5. Copy the code to the server (on your Mac, from the project root)
 
 ```bash
-rsync -avz \
-  --exclude _build --exclude deps --exclude assets/node_modules \
-  --exclude priv/static/assets --exclude priv/static/cache_manifest.json --exclude .git \
-  -e "ssh -i ~/Downloads/counter-key.pem" \
+./deploy/sync.sh <ELASTIC_IP>
+```
+
+This sends only the files git tracks, so commit any new file first. The script uses the key at `~/.ssh/counter-key.pem`; for a different key, run `KEY=/path/to/key.pem ./deploy/sync.sh <ELASTIC_IP>`.
+
+<details><summary>Plain rsync, without the script</summary>
+
+```bash
+git ls-files | rsync -avz --files-from=- \
+  -e "ssh -i ~/.ssh/counter-key.pem" \
   ./ ubuntu@<ELASTIC_IP>:~/counter/
 ```
+
+Check the destination is exactly `ubuntu@IP:~/counter/`, with no space or `/` before the `:`. Otherwise rsync writes to a local folder instead of the server.
+</details>
 
 ## 6. Build and install the release (on EC2)
 
@@ -141,9 +150,8 @@ Visit **http://<ELASTIC_IP>** and click the counter. In DevTools → Network →
 
 ```bash
 # On your Mac
-rsync -avz --exclude _build --exclude deps --exclude assets/node_modules \
-  --exclude priv/static/assets --exclude priv/static/cache_manifest.json --exclude .git \
-  -e "ssh -i ~/Downloads/counter-key.pem" ./ ubuntu@<ELASTIC_IP>:~/counter/
+git commit -am "..."   # sync.sh sends only committed files (new files must be added first)
+./deploy/sync.sh <ELASTIC_IP>
 
 # On EC2
 cd ~/counter && ./deploy/build.sh && sudo systemctl restart counter
@@ -220,14 +228,10 @@ openssl rand -hex 32
 
 ### 5. Deploy the code to every node
 
-On your Mac, for **each** node's public IP:
+On your Mac, pass every node's public IP:
 
 ```bash
-rsync -avz \
-  --exclude _build --exclude deps --exclude assets/node_modules \
-  --exclude priv/static/assets --exclude priv/static/cache_manifest.json --exclude .git \
-  -e "ssh -i ~/.ssh/counter-key.pem" \
-  ./ ubuntu@<NODE_PUBLIC_IP>:~/counter/
+./deploy/sync.sh <NODE1_PUBLIC_IP> <NODE2_PUBLIC_IP>
 ```
 
 Then on each node:
