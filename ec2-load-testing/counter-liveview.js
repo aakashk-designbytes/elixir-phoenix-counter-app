@@ -25,6 +25,8 @@
 //   LAG_SAMPLE       Fraction of received updates parsed to measure broadcast lag
 //                    (default 1 for smoke, 0.02 otherwise). All updates are counted
 //                    either way; parsing all of them at 10k users would overload k6.
+//   DROP_LOG_EVERY   When a connected user is dropped by the server or network, every
+//                    Nth VU prints a warning with the time (default 50: VU 1, 51, 101...).
 
 import exec from 'k6/execution';
 import { Counter, Rate, Trend } from 'k6/metrics';
@@ -38,6 +40,7 @@ const PEAK_VUS = parseInt(__ENV.VUS || '10000', 10);
 const CLICK_INTERVAL = parseFloat(__ENV.CLICK_INTERVAL || (PROFILE === 'smoke' ? '5' : '60'));
 const SESSION_SECONDS = parseFloat(__ENV.SESSION_SECONDS || '0');
 const LAG_SAMPLE = parseFloat(__ENV.LAG_SAMPLE || (PROFILE === 'smoke' ? '1' : '0.02'));
+const DROP_LOG_EVERY = Math.max(1, parseInt(__ENV.DROP_LOG_EVERY || '50', 10));
 
 function parseTargets(raw) {
   if (!raw) {
@@ -180,6 +183,7 @@ export default async function () {
 function runSession(target, page, tags) {
   return new Promise((resolve) => {
     let joined = false;
+    let joinedAt = 0;
     let joinRecorded = false;
 
     const recordJoin = (success, reason) => {
@@ -198,6 +202,7 @@ function runSession(target, page, tags) {
       handlers: {
         onJoin(ms) {
           joined = true;
+          joinedAt = Date.now();
           recordJoin(true);
           joinDuration.add(ms, tags);
           scheduleClicks(session);
@@ -221,14 +226,30 @@ function runSession(target, page, tags) {
         onError() {
           // Reported through onClose / onJoinError; nothing extra to do here.
         },
-        onClose(expected) {
+        onClose(expected, code) {
           if (!joinRecorded) recordJoin(false, 'ws_closed_before_join');
-          if (joined) sessionDropped.add(!expected, tags);
+          if (joined) {
+            sessionDropped.add(!expected, tags);
+            if (!expected) logDrop(target, joinedAt, code);
+          }
           resolve(joined);
         },
       },
     });
   });
+}
+
+// When the server or network drops a connected user, print when it happened, so
+// it can be matched against the app node's logs (journalctl -u counter -u nginx).
+// Only every DROP_LOG_EVERY-th VU logs: an outage drops everyone at once, and
+// 10k identical lines would bury the summary.
+function logDrop(target, joinedAt, code) {
+  if ((exec.vu.idInTest - 1) % DROP_LOG_EVERY !== 0) return;
+  const after = ((Date.now() - joinedAt) / 1000).toFixed(1);
+  console.warn(
+    `session dropped at ${new Date().toISOString()} node=${target.name} vu=${exec.vu.idInTest} ` +
+      `after ${after}s close_code=${code == null ? 'none' : code}`
+  );
 }
 
 function scheduleClicks(session) {

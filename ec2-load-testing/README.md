@@ -144,6 +144,7 @@ Press **Ctrl+C** to stop a run early. k6 still prints the summary.
 | `CLICK_INTERVAL` | `60` (`5` in smoke) | Average seconds between one user's clicks, ±50% random. `0` = watch only |
 | `SESSION_SECONDS` | `0` | If set, users disconnect after this long and reconnect as new users (tests connection churn) |
 | `LAG_SAMPLE` | `0.02` (`1` in smoke) | Fraction of received updates used to measure broadcast lag. All updates are still counted |
+| `DROP_LOG_EVERY` | `50` | When a connected user is dropped, every Nth VU prints `session dropped at <time> ... close_code=<code>`. `1` = all |
 
 **The click rate matters far more than the user count.** Each click is broadcast to every connected user, so the server sends `users × clicks per second` messages:
 
@@ -219,3 +220,4 @@ Start them within a few seconds of each other. Each machine prints its own summa
 | `socket: too many open files` / `cannot assign requested address` from k6 | Run `ulimit -n 250000` in the shell before `k6 run`, and run `setup-loadgen.sh` if you haven't. |
 | k6 is killed, or the summary never prints | The load generator ran out of memory. Use a larger instance, or split the run. |
 | Clicks fail with "counter is moving to another node" | The node holding `Counter.Store` died (e.g. OOM) and another took over. Check `journalctl -u counter` on the nodes. |
+| `lv_session_dropped` near 100% and failed page loads of about 0 ms, while reply and lag times are fine | Not overload: the app or nginx restarted mid-run, cutting every connection. Match the time in the `session dropped at` warnings with `journalctl -u counter -u nginx`. Close code `1012` = the app was stopped cleanly (restart, deploy); `1006` = it was killed (check `sudo dmesg -T \| grep -i oom`) or nginx restarted. Don't run `tune-server.sh` during a test: it restarts nginx. |

@@ -11,11 +11,15 @@ set -euo pipefail
 
 echo "==> Installing k6"
 if ! command -v k6 >/dev/null 2>&1; then
+  # A k6.list left by an earlier failed attempt would make the next apt-get update fail.
+  sudo rm -f /etc/apt/sources.list.d/k6.list
   sudo apt-get update -y
-  sudo apt-get install -y gnupg ca-certificates
-  sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg \
-    --keyserver hkp://keyserver.ubuntu.com:80 \
-    --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+  sudo apt-get install -y gnupg ca-certificates curl
+  # Fetch k6's signing key from k6 itself (a keyserver copy can lack the current
+  # signing subkey -> NO_PUBKEY C780D0BDB1A69C86) and store it in the binary
+  # format apt reads. --dearmor needs no dirmngr or ~/.gnupg.
+  curl -fsSL https://dl.k6.io/key.gpg |
+    sudo gpg --dearmor --yes -o /usr/share/keyrings/k6-archive-keyring.gpg
   echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" |
     sudo tee /etc/apt/sources.list.d/k6.list >/dev/null
   sudo apt-get update -y

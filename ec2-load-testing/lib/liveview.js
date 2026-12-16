@@ -59,7 +59,8 @@ export function loadPage(baseUrl, originUrl, tags) {
 //   onDiff()                               any server diff arrived (cheap: not parsed)
 //   onPush(event, payload)                 a push_event in a server diff (e.g. "counter:point");
 //                                          only for the sampled fraction of diffs (sampleRate)
-//   onClose(expected)                      socket closed; expected=false means the server/network dropped us
+//   onClose(expected, code)                socket closed; expected=false means the server/network dropped us;
+//                                          code is the websocket close code, if k6 reports one
 //   onError(message)                       websocket error
 export class LiveViewSession {
   // sampleRate: fraction of diffs to JSON-parse (0..1). With thousands of users,
@@ -97,7 +98,7 @@ export class LiveViewSession {
     this.ws.onerror = (e) => {
       if (this.handlers.onError) this.handlers.onError(e && e.error ? String(e.error) : 'websocket error');
     };
-    this.ws.onclose = () => this._closed();
+    this.ws.onclose = (e) => this._closed(e);
   }
 
   // Sends a phx-click event, e.g. click("increment").
@@ -230,12 +231,13 @@ export class LiveViewSession {
     }
   }
 
-  _closed() {
+  _closed(event) {
     const expected = this.closing;
     this.closed = true;
     this.closing = true;
     this._clearTimers();
-    if (this.handlers.onClose) this.handlers.onClose(expected);
+    const code = event && event.code != null ? event.code : null;
+    if (this.handlers.onClose) this.handlers.onClose(expected, code);
   }
 
   _clearTimers() {
