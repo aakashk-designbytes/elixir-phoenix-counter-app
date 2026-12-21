@@ -27,6 +27,11 @@ RUN apt-get update \
 
 WORKDIR /app
 ENV MIX_ENV=prod
+# Building linux/amd64 on an arm64 Mac runs this stage under QEMU, where the
+# BEAM's JIT crashes at boot (user_drv / prim_tty "nouser"). Single-mapped JIT
+# memory works under QEMU. Build stage only: the runtime image runs natively on
+# the x86 nodes, with the same JIT settings as the EC2 release.
+ENV ERL_FLAGS="+JMsingle true"
 
 RUN mix local.hex --force && mix local.rebar --force
 
