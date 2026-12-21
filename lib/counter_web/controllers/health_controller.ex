@@ -1,7 +1,10 @@
 defmodule CounterWeb.HealthController do
   @moduledoc """
-  `GET /healthz`: liveness/readiness for Kubernetes probes, and cluster status
-  for `ec2-load-testing/recovery-probe.sh`.
+  `GET /health`: liveness/readiness for Kubernetes probes, and cluster status
+  for `ec2-load-testing/recovery-probe.py` and `run-compare.sh`.
+
+  Not `/healthz`: ingress-nginx answers that path itself (an empty 200) on its
+  catch-all server, which is where our host-less Ingress lives on k8s.
 
   Always answers 200 while the endpoint is up, whatever the cluster's state, so
   a probe never restarts a pod because another node is down. By default it does

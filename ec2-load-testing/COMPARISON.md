@@ -20,7 +20,7 @@ Only the platform differs. It measures four things:
 |---|---|---|
 | `run-compare.sh` | your Mac | One run, start to finish: restarts the app, waits for the cluster, starts the collectors, optionally injects a fault, runs k6, and copies everything back to `results/` |
 | `server/node-stats.py` | every app node (started by `run-compare.sh`) | CSV every 5 s: CPU, memory, and per process group (BEAM, nginx, k3s, containerd, k8s add-ons) |
-| `recovery-probe.py` | load generator (started by `run-compare.sh`) | Polls every node's `/healthz` every 250 ms and logs downtime, cluster size and Store takeovers |
+| `recovery-probe.py` | load generator (started by `run-compare.sh`) | Polls every node's `/health` every 250 ms and logs downtime, cluster size and Store takeovers |
 | `compare.py` | your Mac | Turns `results/*.json` and `*.csv` into markdown tables, k8s vs EC2 |
 | `server/monitor.sh` | any app node, by hand | Live view while a run is going (works on both platforms) |
 

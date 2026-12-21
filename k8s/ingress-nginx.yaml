@@ -26,6 +26,12 @@ spec:
       kind: DaemonSet
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
+      # On Ubuntu 26.04 the default container AppArmor profile blocks nginx's
+      # own reload signal ("kill(…, 1) failed (13: Permission denied)"), so the
+      # controller never becomes ready. EC2's nginx runs without AppArmor too.
+      podSecurityContext:
+        appArmorProfile:
+          type: Unconfined
       service:
         enabled: false
       admissionWebhooks:

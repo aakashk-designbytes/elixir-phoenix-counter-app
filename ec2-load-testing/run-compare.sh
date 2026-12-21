@@ -88,7 +88,7 @@ on() { local host=$1; shift; ssh "${SSH_OPTS[@]}" "ubuntu@$host" "$@"; }
 fetch() { scp -q "${SSH_OPTS[@]}" "ubuntu@$1:$2" "$3"; }
 log() { echo "[$(date +%T)] $*"; }
 
-# Asks every node's /healthz from the load generator. Prints one line per node:
+# Asks every node's /health from the load generator. Prints one line per node:
 # "<index> <node> <store_node> <cluster size>".
 cluster_view() {
   on "$LOADGEN" "python3 - '$TARGETS'" <<'PY'
@@ -96,7 +96,7 @@ import json, sys, urllib.request
 for i, pair in enumerate(sys.argv[1].split(","), 1):
     host = pair.split("|")[0].strip()
     try:
-        with urllib.request.urlopen(f"http://{host}/healthz", timeout=2) as r:
+        with urllib.request.urlopen(f"http://{host}/health", timeout=2) as r:
             b = json.load(r)
         print(i, b["node"], b["store_node"], len(b["nodes"]))
     except Exception as e:

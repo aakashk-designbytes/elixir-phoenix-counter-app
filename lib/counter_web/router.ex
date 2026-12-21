@@ -25,6 +25,6 @@ defmodule CounterWeb.Router do
   scope "/", CounterWeb do
     pipe_through :api
 
-    get "/healthz", HealthController, :show
+    get "/health", HealthController, :show
   end
 end

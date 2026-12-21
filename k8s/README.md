@@ -143,7 +143,7 @@ cd ~/counter && ./k8s/console.sh 'IO.inspect({node(), Node.list()})'
 **b) Every node routes to its own pod, and they share one Store.** From the load generator, or any node:
 
 ```bash
-for ip in <N1_PRIVATE> <N2_PRIVATE> <N3_PRIVATE>; do curl -s http://$ip/healthz?count=1; echo; done
+for ip in <N1_PRIVATE> <N2_PRIVATE> <N3_PRIVATE>; do curl -s http://$ip/health?count=1; echo; done
 ```
 
 Each answer's `node` is a different pod (the one on that node: `kubectl -n counter get pods -o wide`). `store_node` and `count` are the same in all three.

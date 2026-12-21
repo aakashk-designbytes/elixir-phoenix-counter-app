@@ -79,9 +79,26 @@ else
   token=${3:-}
   [ -n "$server_ip" ] && [ -n "$token" ] || usage
 
+  # Without this the installer hangs silently at "Starting k3s-agent".
+  if ! timeout 5 bash -c "</dev/tcp/$server_ip/6443" 2>/dev/null; then
+    echo "Can't reach the k3s server at $server_ip:6443." >&2
+    echo "Add an inbound rule to the nodes' security group: Custom TCP 6443, source = that same" >&2
+    echo "security group (plus UDP 8472 and TCP 10250, same source). See k8s/README.md step 1." >&2
+    exit 1
+  fi
+
   echo "==> Installing k3s $K3S_VERSION agent on $node_ip, joining $server_ip"
   curl -sfL https://get.k3s.io |
     INSTALL_K3S_VERSION="$K3S_VERSION" K3S_URL="https://$server_ip:6443" K3S_TOKEN="$token" \
       sh -s - agent --node-ip "$node_ip"
-  echo "Agent joined. Check on the server: kubectl get nodes -o wide"
+  systemctl start --no-block k3s-agent # the installer skips this on a re-run with the same settings
+  for _ in $(seq 1 30); do
+    if systemctl is-active --quiet k3s-agent; then
+      echo "Agent joined. Check on the server: kubectl get nodes -o wide"
+      exit 0
+    fi
+    sleep 2
+  done
+  echo "k3s-agent didn't start within a minute. Its log: sudo journalctl -u k3s-agent -n 30" >&2
+  exit 1
 fi

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Watches every app node's /healthz during a failure test and logs changes.
+"""Watches every app node's /health during a failure test and logs changes.
 
 Run on the load generator next to k6, with the same TARGETS (only the part
 before '|' is used), then kill a node or pod (see COMPARISON.md):
@@ -7,13 +7,13 @@ before '|' is used), then kill a node or pod (see COMPARISON.md):
     ./recovery-probe.py --targets '10.0.1.10|3.106.145.118,10.0.1.11|3.106.x.x' \\
         --log results/ec2-f1-owner-r1.probe.log
 
-Every --interval (250 ms) it GETs http://<target>/healthz?count=1 on each node
+Every --interval (250 ms) it GETs http://<target>/health?count=1 on each node
 and prints a line only when something changes: the node going down or coming
 back, the cluster size it sees, which node holds Counter.Store, or the count
 going back to 0 after a takeover. Press Ctrl+C to stop; it then prints, per
 node, how long it was down and how long its view of the cluster was degraded:
 
-  down        node didn't answer /healthz (process dead, restarting, pod gone)
+  down        node didn't answer /health (process dead, restarting, pod gone)
   partial     node answered but saw fewer nodes than the most it ever saw
   no_store    node answered but no Counter.Store was registered (takeover gap)
 
@@ -51,7 +51,7 @@ class Watcher(threading.Thread):
     def __init__(self, target, interval, timeout):
         super().__init__(daemon=True)
         self.target, self.interval, self.timeout = target, interval, timeout
-        self.url = f"http://{target}/healthz?count=1"
+        self.url = f"http://{target}/health?count=1"
         self.last = None  # last observed state tuple
         self.last_up_count = None  # count at the last successful poll, across outages
         self.max_nodes = 0
