@@ -1,0 +1,16 @@
+# Example only. Create the real ConfigMap with your node addresses:
+#
+#   kubectl -n counter create configmap counter-config \
+#     --from-literal=PHX_HOST=<k3s node 1 Elastic IP> \
+#     --from-literal=PHX_CHECK_ORIGIN=//<node1 private IP>,//<node2 private IP>,//<node3 private IP>,//<node1 EIP>,//<node2 EIP>,//<node3 EIP>
+#
+# PHX_HOST is the same for every pod. PHX_CHECK_ORIGIN lists every address a
+# browser or k6 may use as the websocket Origin (see config/runtime.exs).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: counter-config
+  namespace: counter
+data:
+  PHX_HOST: "3.106.0.10"
+  PHX_CHECK_ORIGIN: "//10.0.2.10,//10.0.2.11,//10.0.2.12,//3.106.0.10,//3.106.0.11,//3.106.0.12"

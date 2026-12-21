@@ -89,6 +89,18 @@ defmodule Counter.Store do
     end
   end
 
+  @doc """
+  Returns the current count, or `:error` if the Store doesn't answer within
+  `timeout` ms (no owner, takeover in progress, or a long message queue).
+  """
+  @spec count(timeout()) :: {:ok, integer()} | :error
+  def count(timeout \\ 5_000) do
+    case call(:get, timeout) do
+      {:ok, state} -> {:ok, state.count}
+      :error -> :error
+    end
+  end
+
   @spec increment() :: :ok | :error
   def increment, do: call({:add, 1})
 
@@ -111,8 +123,8 @@ defmodule Counter.Store do
     end
   end
 
-  defp call(msg) do
-    GenServer.call(@name, msg)
+  defp call(msg, timeout \\ 5_000) do
+    GenServer.call(@name, msg, timeout)
   catch
     :exit, _reason -> :error
   end

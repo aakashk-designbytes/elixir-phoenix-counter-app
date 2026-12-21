@@ -1,0 +1,26 @@
+# Routes port 80 on every node to the counter Service. service-upstream makes
+# nginx proxy to the Service's ClusterIP instead of to pod IPs directly; with the
+# Service's internalTrafficPolicy: Local that means "the pod on this node",
+# matching nginx -> 127.0.0.1:4000 on EC2. Websocket upgrades are handled by
+# ingress-nginx automatically.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: counter
+  namespace: counter
+  annotations:
+    nginx.ingress.kubernetes.io/service-upstream: "true"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: counter
+                port:
+                  name: http

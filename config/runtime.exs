@@ -23,31 +23,57 @@ end
 config :counter, CounterWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
-# Erlang distribution clustering via libcluster.
+# Erlang distribution clustering via libcluster. CLUSTER_STRATEGY picks how
+# nodes find each other:
 #
-# CLUSTER_HOSTS is a comma-separated list of the full node names of every
-# member of the cluster, e.g. "counter@10.0.1.10,counter@10.0.1.11". Listing
-# the current node too is fine (it is skipped). Nodes still need a shared
-# cookie (RELEASE_COOKIE) and network access to EPMD (4369) and the
-# distribution ports (see rel/vm.args.eex). With CLUSTER_HOSTS unset, no
-# clustering happens.
-cluster_hosts =
-  System.get_env("CLUSTER_HOSTS", "")
-  |> String.split(",", trim: true)
-  |> Enum.map(&(&1 |> String.trim() |> String.to_atom()))
+#   * "epmd" (default, EC2/systemd): CLUSTER_HOSTS is a comma-separated list of
+#     the full node names of every member, e.g.
+#     "counter@10.0.1.10,counter@10.0.1.11". Listing the current node too is fine
+#     (it is skipped). With CLUSTER_HOSTS unset, no clustering happens.
+#   * "k8s_dns" (Kubernetes): CLUSTER_SERVICE is the DNS name of a headless
+#     Service selecting the pods, e.g.
+#     "counter-headless.counter.svc.cluster.local". Each pod must be named
+#     counter@<pod IP> (RELEASE_NODE, see k8s/counter.yaml).
+#
+# Either way nodes need a shared cookie (RELEASE_COOKIE) and network access to
+# EPMD (4369) and the distribution ports (see rel/vm.args.eex).
+cluster_topologies =
+  case System.get_env("CLUSTER_STRATEGY", "epmd") do
+    "epmd" ->
+      cluster_hosts =
+        System.get_env("CLUSTER_HOSTS", "")
+        |> String.split(",", trim: true)
+        |> Enum.map(&(&1 |> String.trim() |> String.to_atom()))
 
-config :libcluster,
-  topologies:
-    if(cluster_hosts == [],
-      do: [],
-      else: [
+      if cluster_hosts == [] do
+        []
+      else
+        [
+          counter: [
+            strategy: Cluster.Strategy.Epmd,
+            # Retry connecting every 5s so restarted nodes rejoin automatically.
+            config: [hosts: cluster_hosts, timeout: 5_000]
+          ]
+        ]
+      end
+
+    "k8s_dns" ->
+      service =
+        System.get_env("CLUSTER_SERVICE") ||
+          raise "CLUSTER_STRATEGY=k8s_dns needs CLUSTER_SERVICE (the headless Service's DNS name)"
+
+      [
         counter: [
-          strategy: Cluster.Strategy.Epmd,
-          # Retry connecting every 5s so restarted nodes rejoin automatically.
-          config: [hosts: cluster_hosts, timeout: 5_000]
+          strategy: Cluster.Strategy.Kubernetes.DNS,
+          config: [service: service, application_name: "counter", polling_interval: 5_000]
         ]
       ]
-    )
+
+    other ->
+      raise "Unknown CLUSTER_STRATEGY #{inspect(other)}: use \"epmd\" or \"k8s_dns\""
+  end
+
+config :libcluster, topologies: cluster_topologies
 
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
@@ -91,6 +117,18 @@ if config_env() == :prod do
       ip: {0, 0, 0, 0, 0, 0, 0, 0}
     ],
     secret_key_base: secret_key_base
+
+  # Origins allowed to open the LiveView websocket. By default only PHX_HOST.
+  # PHX_CHECK_ORIGIN (comma-separated, e.g. "//10.0.2.10,//3.106.1.2") allows
+  # several, which Kubernetes needs: every pod shares one PHX_HOST, but browsers
+  # and k6 reach the cluster through any node's address.
+  case System.get_env("PHX_CHECK_ORIGIN", "") |> String.split(",", trim: true) do
+    [] ->
+      :ok
+
+    origins ->
+      config :counter, CounterWeb.Endpoint, check_origin: Enum.map(origins, &String.trim/1)
+  end
 
   # ## SSL Support
   #

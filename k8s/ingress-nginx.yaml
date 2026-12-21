@@ -1,0 +1,54 @@
+# ingress-nginx on every node, listening on the node's own port 80 (hostNetwork),
+# so k6 targets each node's private IP exactly as it does on EC2.
+#
+# Installed by k3s's built-in Helm controller (no local helm needed):
+#   kubectl apply -f k8s/ingress-nginx.yaml
+#
+# The config mirrors ec2-load-testing/server/tune-server.sh and
+# deploy/nginx-counter.conf, so both platforms have the same proxy limits.
+#
+# Note: the ingress-nginx project was archived in March 2026. 4.15.1
+# (controller 1.15.1, nginx 1.27.1) is its final release and supports
+# Kubernetes 1.31-1.35, which is why k8s/setup-k3s-node.sh pins k3s 1.35.
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: ingress-nginx
+  namespace: kube-system
+spec:
+  repo: https://kubernetes.github.io/ingress-nginx
+  chart: ingress-nginx
+  version: 4.15.1
+  targetNamespace: ingress-nginx
+  createNamespace: true
+  valuesContent: |-
+    controller:
+      kind: DaemonSet
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      service:
+        enabled: false
+      admissionWebhooks:
+        enabled: false
+      metrics:
+        enabled: false
+      ingressClassResource:
+        name: nginx
+        default: true
+      config:
+        # tune-server.sh: worker_connections 16384, worker_rlimit_nofile 65535
+        max-worker-connections: "16384"
+        max-worker-open-files: "65535"
+        worker-processes: "auto"
+        # deploy/nginx-counter.conf
+        proxy-read-timeout: "300"
+        proxy-send-timeout: "300"
+        # nginx-counter.conf has no upstream keepalive: a new connection to
+        # the app per request. ingress-nginx keeps 320 alive by default.
+        upstream-keepalive-connections: "0"
+        # Ubuntu's stock nginx.conf gzips text/html (level 1, nginx defaults);
+        # ingress-nginx doesn't gzip by default.
+        use-gzip: "true"
+        gzip-types: "text/html"
+        gzip-level: "1"
+        gzip-min-length: "20"

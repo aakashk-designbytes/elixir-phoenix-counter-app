@@ -4,6 +4,9 @@
 #
 #   sudo ./ec2-load-testing/server/tune-server.sh          # apply
 #   sudo ./ec2-load-testing/server/tune-server.sh revert   # undo
+#   sudo ./ec2-load-testing/server/tune-server.sh --kernel-only
+#       # Only the kernel settings below. Used by k8s/setup-k3s-node.sh: on k3s
+#       # nodes nginx is ingress-nginx, tuned in k8s/ingress-nginx.yaml instead.
 #
 # Safe to run again. It changes:
 #   - /etc/nginx/nginx.conf: worker_connections 768 -> 16384, adds worker_rlimit_nofile 65535.
@@ -38,6 +41,22 @@ if [ "${1:-}" = "revert" ]; then
   exit 0
 fi
 
+write_sysctl() {
+  cat >"$SYSCTL" <<'EOF'
+net.core.somaxconn = 4096
+net.ipv4.tcp_max_syn_backlog = 4096
+net.ipv4.ip_local_port_range = 10240 65535
+fs.file-max = 1000000
+EOF
+  sysctl --system >/dev/null
+}
+
+if [ "${1:-}" = "--kernel-only" ]; then
+  write_sysctl
+  echo "sysctl : $(sysctl -n net.core.somaxconn) somaxconn, ports $(sysctl -n net.ipv4.ip_local_port_range)"
+  exit 0
+fi
+
 echo "==> nginx: worker_connections and open-file limit"
 [ -f "$BACKUP" ] || cp "$NGINX_CONF" "$BACKUP"
 sed -i -E 's/^([[:space:]]*)worker_connections[[:space:]]+[0-9]+;/\1worker_connections 16384;/' "$NGINX_CONF"
@@ -54,13 +73,7 @@ LimitNOFILE=65535
 EOF
 
 echo "==> Kernel network settings"
-cat >"$SYSCTL" <<'EOF'
-net.core.somaxconn = 4096
-net.ipv4.tcp_max_syn_backlog = 4096
-net.ipv4.ip_local_port_range = 10240 65535
-fs.file-max = 1000000
-EOF
-sysctl --system >/dev/null
+write_sysctl
 
 echo "==> Restarting nginx (a reload does not pick up the new file limit)"
 systemctl daemon-reload

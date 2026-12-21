@@ -18,7 +18,10 @@ A "user" here is one open browser tab. It loads the page, holds a LiveView webso
 | `lib/liveview.js` | load generator | Small LiveView client used by the test (page parsing, join, heartbeats, clicks) |
 | `setup-loadgen.sh` | load generator | Installs k6, and raises file and port limits |
 | `server/tune-server.sh` | every app node | Raises nginx, file and kernel limits so 10k connections fit (`revert` undoes it) |
-| `server/monitor.sh` | every app node | Prints connections, BEAM memory, run queue and the Store's backlog every 5 s |
+| `server/monitor.sh` | every app node | Prints connections, BEAM memory, run queue, the Store's backlog and cluster size every 5 s (EC2 or k3s) |
+| `server/node-stats.py`, `recovery-probe.py`, `run-compare.sh`, `compare.py` | see below | Tooling for the EC2 vs Kubernetes benchmark |
+
+To compare this EC2 deployment with the same BEAM cluster on Kubernetes (k3s), see **[COMPARISON.md](COMPARISON.md)**.
 
 ---
 

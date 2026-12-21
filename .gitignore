@@ -50,3 +50,6 @@ counter.env
 
 # macOS
 .DS_Store
+
+# Load-test outputs (k6 summaries, node-stats CSVs, probe logs)
+/ec2-load-testing/results/

@@ -15,7 +15,7 @@ Files in this folder:
 | `build.sh` | builds the release and installs it | `/opt/counter` |
 | `console.sh` | remote IEx shell / one-off commands on the running node | (run from `~/counter`) |
 
-To run several instances as one BEAM cluster, see [Clustering](#clustering-multiple-ec2-instances-with-erlang-distribution).
+To run several instances as one BEAM cluster, see [Clustering](#clustering-multiple-ec2-instances-with-erlang-distribution). To run the same cluster on Kubernetes (k3s) instead, see [`k8s/README.md`](../k8s/README.md).
 
 ---
 

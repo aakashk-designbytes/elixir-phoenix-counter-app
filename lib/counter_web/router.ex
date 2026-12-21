@@ -20,8 +20,11 @@ defmodule CounterWeb.Router do
     live "/", CounterLive
   end
 
-  # Other scopes may use custom stacks.
-  # scope "/api", CounterWeb do
-  #   pipe_through :api
-  # end
+  # Health and cluster status, for Kubernetes probes and the recovery probe
+  # used in load tests. Outside the :browser pipeline: no session or CSRF.
+  scope "/", CounterWeb do
+    pipe_through :api
+
+    get "/healthz", HealthController, :show
+  end
 end

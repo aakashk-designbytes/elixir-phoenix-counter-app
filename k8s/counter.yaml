@@ -1,0 +1,130 @@
+# The Counter BEAM cluster on Kubernetes. Mirrors the EC2 setup (deploy/) as
+# closely as possible, so the two can be benchmarked against each other:
+#
+#   * one pod per node (required anti-affinity), like one release per instance;
+#   * nginx on every node proxies only to the pod on that node
+#     (internalTrafficPolicy: Local + ingress service-upstream, see ingress.yaml),
+#     like nginx -> 127.0.0.1:4000 on EC2;
+#   * no CPU/memory limits: the BEAM sees the whole node, like under systemd.
+#
+# Nodes find each other through the headless Service (libcluster
+# Kubernetes.DNS) and are named counter@<pod IP>.
+#
+# Apply with k8s/deploy.sh <image tag> (it fills in the image tag).
+apiVersion: v1
+kind: Service
+metadata:
+  name: counter-headless
+  namespace: counter
+spec:
+  clusterIP: None
+  # Let starting pods find each other before they are Ready.
+  publishNotReadyAddresses: true
+  selector:
+    app: counter
+  ports:
+    - name: epmd
+      port: 4369
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: counter
+  namespace: counter
+spec:
+  selector:
+    app: counter
+  # Traffic entering on a node only goes to the pod on that node.
+  internalTrafficPolicy: Local
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: counter
+  namespace: counter
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: counter
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # One pod per node and no spare node: replace pods one at a time in place.
+      maxSurge: 0
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app: counter
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: counter
+              topologyKey: kubernetes.io/hostname
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: counter
+          image: counter:IMAGE_TAG
+          # Images are imported straight into each node's containerd
+          # (k8s/build-and-load-image.sh); there is no registry.
+          imagePullPolicy: Never
+          envFrom:
+            - configMapRef:
+                name: counter-config
+            - secretRef:
+                name: counter-secrets
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: RELEASE_DISTRIBUTION
+              value: name
+            - name: RELEASE_NODE
+              value: counter@$(POD_IP)
+            - name: CLUSTER_STRATEGY
+              value: k8s_dns
+            - name: CLUSTER_SERVICE
+              value: counter-headless.counter.svc.cluster.local
+            - name: PORT
+              value: "4000"
+          ports:
+            - name: http
+              containerPort: 4000
+            - name: epmd
+              containerPort: 4369
+          # /healthz never calls Counter.Store, so a busy Store under load
+          # can't fail these and get pods restarted mid-test.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            # Requests only, for scheduling. No limits, so no CPU throttling
+            # and no cgroup OOM kill before the node itself runs out.
+            requests:
+              cpu: 500m
+              memory: 512Mi
